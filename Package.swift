@@ -18,7 +18,7 @@ let package = Package(
             dependencies: ["SpaceBridge", "TOMLDecoder"],
             path: ".",
             exclude: ["bridge", "build", "Makefile", "README.md", "AGENTS.md", "LICENSE", "config.example.toml"],
-            sources: ["main.swift", "Arrangement.swift"],
+            sources: ["main.swift", "Arrangement.swift", "WindowSystem.swift", "Watcher.swift", "Background.swift"],
             linkerSettings: [.linkedFramework("AppKit")]
         ),
     ]

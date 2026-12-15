@@ -20,9 +20,7 @@ private struct ConfigError: LocalizedError {
 
 func defaultConfigPath() -> String {
     let home = FileManager.default.homeDirectoryForCurrentUser.path
-    let xdg = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"] ?? ""
-    let root = xdg.hasPrefix("/") ? xdg : "\(home)/.config"
-    return "\(root)/spacesctl/config.toml"
+    return "\(home)/.config/spacesctl/config.toml"
 }
 
 func readArrangement(path: String) throws -> [Assignment] {

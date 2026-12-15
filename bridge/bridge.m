@@ -1,6 +1,16 @@
 // Adapted from Hammerspoon 2 HSSpacesPrivate.m; see LICENSE
 #import "bridge.h"
 
+#if __has_include("../build/version.h")
+#include "../build/version.h"
+#else
+#define SPACESCTL_VERSION "dev"
+#endif
+
+const char *spacesctlVersion(void) {
+    return SPACESCTL_VERSION;
+}
+
 @interface NSObject (DesktopMove)
 - (instancetype)initWithWindows:(NSArray<NSNumber *> *)windows spaceID:(uint64_t)spaceID;
 - (void)performWithWMBridgeDelegate;
