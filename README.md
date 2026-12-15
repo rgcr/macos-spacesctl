@@ -56,6 +56,7 @@ spacesctl arrange             # Apply
 ```
 
 Use `--config PATH` for another file. See [example config](config.example.toml).
+Add `--verbose` for window IDs, skip reasons, and move verification.
 
 ## Watch new windows
 

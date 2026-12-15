@@ -32,7 +32,7 @@ spacesctl — Move and arrange macOS windows across Mission Control desktops
 Usage:
   spacesctl list [--app NAME] [--all]
   spacesctl move --app NAME --desktop N [--window-id ID | --all-windows]
-  spacesctl arrange [--config PATH] [--dry-run | --watch | --background]
+  spacesctl arrange [--config PATH] [--dry-run | --watch | --background] [--verbose]
   spacesctl arrange --stop | --status
   spacesctl --version
 
@@ -44,6 +44,7 @@ Options:
   --all           Include helper and non-movable windows in list
   --config PATH   Arrangement file (default: ~/.config/spacesctl/config.toml)
   --dry-run       Preview arrange without moving windows
+  --verbose       Show arrange window IDs, skips, and move verification
   --watch         Arrange now, then watch newly opened windows until Ctrl+C
   -b, --background  Same as --watch, in the background until stopped or logout
   --stop          Stop the background watcher
@@ -94,6 +95,10 @@ func run() throws {
                 throw CLIError("Choose one arrange mode: --dry-run, --watch, --background, --stop, or --status")
             }
             mode = selected
+        } else if argument == "--verbose" {
+            guard command == "arrange", flags.insert(argument).inserted else {
+                throw CLIError("--verbose is allowed once, with arrange only")
+            }
         } else if argument == "--all" || argument == "--all-windows" {
             guard command == (argument == "--all" ? "list" : "move"), flags.insert(argument).inserted else {
                 throw CLIError("Invalid or duplicate option: \(argument)")
@@ -108,8 +113,9 @@ func run() throws {
         }
         index += 1
     }
+    let verbose = flags.contains("--verbose")
     if mode == .stop || mode == .status {
-        guard options["--config"] == nil else { throw CLIError("--config cannot be used with --stop or --status") }
+        guard options["--config"] == nil, !verbose else { throw CLIError("--config and --verbose cannot be used with --stop or --status") }
         if mode == .stop { try stopBackground() } else { try showBackgroundStatus() }
         return
     }
@@ -127,11 +133,11 @@ func run() throws {
     if command == "arrange" {
         try validateDestinations(assignments, desktops: desktops)
         switch mode {
-        case .background: try startBackground(configPath: configPath)
-        case .watch: try watchWindows(assignments, system: system)
+        case .background: try startBackground(configPath: configPath, verbose: verbose)
+        case .watch: try watchWindows(assignments, system: system, verbose: verbose)
         default:
-            let result = try arrangeOnce(assignments, system: system, preview: mode == .preview)
-            if result.failures > 0 { throw CLIError("Some windows could not be arranged") }
+            let result = try arrangeOnce(assignments, system: system, preview: mode == .preview, verbose: verbose)
+            if result.failures > 0 { exit(1) }
         }
         return
     }

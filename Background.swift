@@ -75,7 +75,7 @@ func stopBackground() throws {
     throw CLIError("Watcher is still stopping; check arrange --status")
 }
 
-func startBackground(configPath: String) throws {
+func startBackground(configPath: String, verbose: Bool) throws {
     let state = try backgroundState()
     if state.loaded {
         guard state.pid != nil else {
@@ -101,7 +101,7 @@ func startBackground(configPath: String) throws {
     try FileManager.default.createDirectory(at: watcherLog.deletingLastPathComponent(), withIntermediateDirectories: true)
     let plist: [String: Any] = [
         "Label": watcherLabel,
-        "ProgramArguments": [executable.path, "arrange", "--watch", "--config", configPath],
+        "ProgramArguments": [executable.path, "arrange", "--watch", "--config", configPath] + (verbose ? ["--verbose"] : []),
         "WorkingDirectory": FileManager.default.homeDirectoryForCurrentUser.path,
         "RunAtLoad": true,
         "StandardOutPath": watcherLog.path,

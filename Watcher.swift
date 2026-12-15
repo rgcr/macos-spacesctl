@@ -49,7 +49,38 @@ func validateDestinations(_ assignments: [Assignment], desktops: [Desktop]) thro
     guard missing.isEmpty else { throw CLIError("Missing desktop(s): \(missing). No windows moved.") }
 }
 
-func arrangeOnce(_ assignments: [Assignment], system: WindowSystem, preview: Bool) throws -> (handled: Set<WindowKey>, failures: Int) {
+private func printAppMoves(_ moves: [(Window, Desktop)]) {
+    let counts = Dictionary(grouping: moves, by: { $0.0.bundle }).mapValues(\.count)
+    let width = moves.map { $0.0.app.count }.max() ?? 0
+    var printed: Set<String> = []
+    for (window, target) in moves where printed.insert(window.bundle).inserted {
+        let name = window.app.padding(toLength: width, withPad: " ", startingAt: 0)
+        let count = counts[window.bundle]!
+        let suffix = count > 1 ? " · \(count) windows" : ""
+        print("\(name)  → Desktop \(target.number)\(suffix)")
+    }
+}
+
+private func executeMoves(_ moves: [(Window, Desktop)], system: WindowSystem, desktops: [Desktop], verbose: Bool,
+                          shouldStop: () -> Bool = { false })
+    -> (moved: Int, failures: Int) {
+    var successful: [(Window, Desktop)] = []
+    var failures = 0
+    for (window, target) in moves {
+        if shouldStop() { break }
+        if let error = system.move(window, to: target, on: desktops, verbose: verbose) {
+            let name = verbose ? "\(window.app) window \(window.id)" : window.app
+            report("Failed: \(name) → Desktop \(target.number): \(error)")
+            failures += 1
+        } else {
+            successful.append((window, target))
+        }
+    }
+    if !verbose { printAppMoves(successful) }
+    return (successful.count, failures)
+}
+
+func arrangeOnce(_ assignments: [Assignment], system: WindowSystem, preview: Bool, verbose: Bool) throws -> (handled: Set<WindowKey>, failures: Int) {
     let desktops = try system.desktops()
     try validateDestinations(assignments, desktops: desktops)
     let windows = system.windows().filter(\.eligibleSize)
@@ -73,7 +104,8 @@ func arrangeOnce(_ assignments: [Assignment], system: WindowSystem, preview: Boo
                 let spaces = system.spaces(for: window.id)
                 let status: String
                 if !isMovable(spaces, on: desktops) {
-                    status = "skip: not movable"
+                    let reason = spaces.isEmpty ? "no desktop" : spaces.count > 1 ? "multiple desktops" : "not a regular desktop"
+                    status = "skip: \(reason)"
                     skipped += 1
                 } else {
                     handled.insert(window.key)
@@ -90,23 +122,26 @@ func arrangeOnce(_ assignments: [Assignment], system: WindowSystem, preview: Boo
             }
         }
     }
-    printTable(headers: ["WINDOW ID", "APP", "DESKTOP", "ACTION"], rows: rows)
-    if preview {
-        print("\nDry run: \(moves.count) to move, \(already) already placed, \(skipped) windows skipped, \(absent) apps without windows")
-        return (handled, 0)
+    if verbose {
+        if preview { print("Preview (no windows moved):") }
+        printTable(headers: ["WINDOW ID", "APP", "DESKTOP", "ACTION"], rows: rows)
+    } else if preview && !moves.isEmpty {
+        print("Would move:")
+        printAppMoves(moves)
     }
-    var failures = 0
-    for (window, target) in moves {
-        if let error = system.move(window, to: target, on: desktops) {
-            report("Window \(window.id): \(error)")
-            failures += 1
-        }
-    }
-    print("\nArrange: \(moves.count - failures) placed, \(already) already placed, \(skipped) windows skipped, \(absent) apps without windows, \(failures) failed")
-    return (handled, failures)
+    let result = preview ? (moved: moves.count, failures: 0)
+        : executeMoves(moves, system: system, desktops: desktops, verbose: verbose)
+    var summary = ["\(result.moved) \(preview ? "would move" : "moved")"]
+    if already > 0 { summary.append("\(already) already placed") }
+    if skipped > 0 { summary.append("\(skipped) skipped") }
+    if absent > 0 { summary.append("\(absent) \(absent == 1 ? "app" : "apps") without windows") }
+    if result.failures > 0 { summary.append("\(result.failures) failed") }
+    if verbose || result.moved > 0 { print() }
+    print(summary.joined(separator: " · "))
+    return (handled, result.failures)
 }
 
-func watchWindows(_ assignments: [Assignment], system: WindowSystem) throws {
+func watchWindows(_ assignments: [Assignment], system: WindowSystem, verbose: Bool) throws {
     let lock = try WatcherLock()
     defer { withExtendedLifetime(lock) {} }
     setbuf(stdout, nil)
@@ -119,7 +154,7 @@ func watchWindows(_ assignments: [Assignment], system: WindowSystem) throws {
         return source
     }
     defer { signals.forEach { $0.cancel() } }
-    let result = try arrangeOnce(assignments, system: system, preview: false)
+    let result = try arrangeOnce(assignments, system: system, preview: false, verbose: verbose)
     var tracker = WindowTracker(handled: result.handled)
     let destinations = Dictionary(uniqueKeysWithValues: assignments.flatMap { assignment in
         assignment.apps.map { ($0, assignment.desktop) }
@@ -137,14 +172,16 @@ func watchWindows(_ assignments: [Assignment], system: WindowSystem) throws {
                 let activePIDs = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
                 let candidates = tracker.candidates(visible: Set(windows.map(\.key)), activePIDs: activePIDs,
                                                     now: ProcessInfo.processInfo.systemUptime)
+                var moves: [(Window, Desktop)] = []
                 for window in windows where candidates.contains(window.key) {
                     if stopping { break }
                     guard window.eligibleSize, isMovable(system.spaces(for: window.id), on: desktops),
                           let target = desktops.first(where: { $0.number == destinations[window.bundle] }) else { continue }
                     // Attempt each window once; never fight a later manual move.
                     tracker.handled(window.key)
-                    if let error = system.move(window, to: target, on: desktops) { report("Window \(window.id): \(error)") }
+                    if system.spaces(for: window.id) != [target.id] { moves.append((window, target)) }
                 }
+                _ = executeMoves(moves, system: system, desktops: desktops, verbose: verbose, shouldStop: { stopping })
                 lastError = nil
             } catch {
                 let message = error.localizedDescription

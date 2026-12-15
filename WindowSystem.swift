@@ -90,20 +90,20 @@ final class WindowSystem {
         }
     }
 
-    func move(_ window: Window, to target: Desktop, on desktops: [Desktop]) -> String? {
+    func move(_ window: Window, to target: Desktop, on desktops: [Desktop], verbose: Bool = true) -> String? {
         let before = spaces(for: window.id)
         guard isMovable(before, on: desktops) else { return "Window must be on one regular desktop" }
         if before == [target.id] { return nil }
-        print("Moving \(window.app) window \(window.id) → Desktop \(target.number)")
+        if verbose { print("Moving \(window.app) window \(window.id) → Desktop \(target.number)") }
         guard moveDesktopWindow(window.id, target.id) else { return "Window-move operation unavailable" }
         let deadline = Date().addingTimeInterval(5)
         while Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             if spaces(for: window.id) == [target.id] {
-                print("Verified: window \(window.id) is on Desktop \(target.number)")
+                if verbose { print("Verified: window \(window.id) is on Desktop \(target.number)") }
                 return nil
             }
         }
-        return "Move not verified; current Spaces: \(spaces(for: window.id))"
+        return verbose ? "Move not verified; current Spaces: \(spaces(for: window.id))" : "Move could not be verified"
     }
 }
