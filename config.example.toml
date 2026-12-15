@@ -1,0 +1,22 @@
+[desktop.1]
+apps = [
+  "dev.herdr.app",
+  "com.googlecode.iterm2",
+]
+
+[desktop.2]
+apps = [
+  "com.google.Chrome",
+  "org.mozilla.firefox",
+  "com.microsoft.edgemac",
+]
+
+[desktop.3]
+apps = [
+  "com.microsoft.Outlook",
+]
+
+[desktop.4]
+apps = [
+  "com.microsoft.teams2",
+]
